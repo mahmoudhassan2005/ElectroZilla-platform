@@ -1,0 +1,239 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  STUDENT
+  INSTRUCTOR
+  ADMIN
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  name      String
+  role      UserRole @default(STUDENT)
+  avatar    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  enrollments     Enrollment[]
+  createdCourses  Course[]      @relation("CourseInstructor")
+  submissions     Submission[]
+  quizAttempts    QuizAttempt[]
+  reviews         Review[]
+  projects        Project[]
+
+  @@map("users")
+}
+
+model Course {
+  id          String   @id @default(cuid())
+  title       String
+  description String   @db.Text
+  coverImage  String?
+  category    String
+  level       String   // BEGINNER, INTERMEDIATE, ADVANCED
+  language    String   @default("English")
+  duration    Int?     // in hours
+  price       Float    @default(0)
+  rating      Float    @default(0)
+  ratingCount Int      @default(0)
+  isPublished Boolean  @default(false)
+  instructorId String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  instructor   User        @relation("CourseInstructor", fields: [instructorId], references: [id])
+  lessons      Lesson[]
+  enrollments  Enrollment[]
+  reviews      Review[]
+
+  @@map("courses")
+}
+
+model Lesson {
+  id          String   @id @default(cuid())
+  title       String
+  description String?  @db.Text
+  order       Int
+  courseId    String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  course      Course      @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  video       Video?
+  assignment  Assignment?
+  quiz        Quiz?
+
+  @@map("lessons")
+}
+
+model Video {
+  id          String   @id @default(cuid())
+  title       String
+  description String?  @db.Text
+  videoUrl    String   // Can be Cloudinary URL or external embed URL
+  thumbnail   String?
+  duration    Int?     // in seconds
+  sourceType  String   @default("upload") // upload, youtube, vimeo
+  lessonId    String   @unique
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  lesson      Lesson      @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@map("videos")
+}
+
+model Assignment {
+  id          String   @id @default(cuid())
+  title       String
+  description String   @db.Text
+  fileUrl     String?  // Reference file for download
+  dueDate     DateTime?
+  maxScore    Int      @default(100)
+  lessonId    String   @unique
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  lesson      Lesson      @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  submissions Submission[]
+
+  @@map("assignments")
+}
+
+model Submission {
+  id           String   @id @default(cuid())
+  fileUrl      String   // Student uploaded file
+  score        Int?
+  feedback     String?  @db.Text
+  submittedAt  DateTime @default(now())
+  gradedAt     DateTime?
+  assignmentId String
+  userId       String
+
+  // Relations
+  assignment   Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([assignmentId, userId])
+  @@map("submissions")
+}
+
+model Quiz {
+  id          String   @id @default(cuid())
+  title       String
+  description String?  @db.Text
+  maxScore    Int      @default(100)
+  timeLimit   Int?     // in minutes
+  lessonId    String   @unique
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  lesson      Lesson      @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  questions   QuizQuestion[]
+  attempts    QuizAttempt[]
+
+  @@map("quizzes")
+}
+
+model QuizQuestion {
+  id          String   @id @default(cuid())
+  question    String   @db.Text
+  type        String   @default("multiple_choice") // multiple_choice, true_false, short_answer
+  options     Json?    // For multiple choice: {options: [...], correct: index}
+  correctAnswer String @db.Text
+  points      Int      @default(10)
+  quizId      String
+  order       Int
+  createdAt   DateTime @default(now())
+
+  // Relations
+  quiz        Quiz       @relation(fields: [quizId], references: [id], onDelete: Cascade)
+
+  @@map("quiz_questions")
+}
+
+model QuizAttempt {
+  id          String   @id @default(cuid())
+  score       Int
+  answers     Json     // Student answers
+  completedAt DateTime @default(now())
+  quizId      String
+  userId      String
+
+  // Relations
+  quiz        Quiz       @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("quiz_attempts")
+}
+
+model Enrollment {
+  id         String   @id @default(cuid())
+  progress   Float    @default(0) // Percentage completed
+  enrolledAt DateTime @default(now())
+  completedAt DateTime?
+  courseId   String
+  userId     String
+
+  // Relations
+  course     Course    @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([courseId, userId])
+  @@map("enrollments")
+}
+
+model Review {
+  id          String   @id @default(cuid())
+  rating      Int      // 1-5
+  comment     String?  @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  courseId    String
+  userId      String
+
+  // Relations
+  course      Course    @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([courseId, userId])
+  @@map("reviews")
+}
+
+model Project {
+  id           String   @id @default(cuid())
+  title        String
+  description  String   @db.Text
+  image        String?
+  link         String?  // URL to project (GitHub, live demo, etc.)
+  githubUrl    String?
+  demoUrl      String?
+  technologies String[] // Array of technologies used
+  isFeatured   Boolean  @default(false)
+  userId       String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("projects")
+}

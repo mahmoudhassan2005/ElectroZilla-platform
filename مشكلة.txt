@@ -1,0 +1,1 @@
+when add lesson i cant add video only title and description. but i can add vedio if i add lesson then edit lesson i can add vedio. i need add vedio in add lesson too.
